@@ -2,7 +2,8 @@
 
 Servidor de transcrição do homelab: [Speaches](https://github.com/speaches-ai/speaches)
 (faster-whisper) com o modelo `large-v3-turbo`, atrás de uma API compatível com a da
-OpenAI. Roda no desktop em um único Docker Compose, só no loopback.
+OpenAI. Roda em um único Docker Compose, só no loopback: em CPU por padrão, ou na GPU
+NVIDIA com a sobreposição `compose.gpu.yml`.
 
 ## Subir
 
@@ -10,6 +11,10 @@ OpenAI. Roda no desktop em um único Docker Compose, só no loopback.
 cp .env.example .env   # preencha WHISPER_API_KEY (openssl rand -hex 32)
 docker compose up -d
 ```
+
+No PC com GPU NVIDIA (com o [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+instalado), descomente `COMPOSE_FILE` no `.env` antes de subir. Essa sobreposição ainda não
+foi testada em hardware; veja o [PENDENCIAS.md](PENDENCIAS.md).
 
 A primeira subida baixa o modelo (1,6 GB) para o volume `modelos`; o container só fica
 `healthy` depois disso.
@@ -43,8 +48,8 @@ Medido em 2026-12-12 (Apple M5, Docker Desktop com 10 CPUs e 7,75 GiB, CPU int8)
 | Velocidade | 4,2 s para 8,2 s de áudio (2x tempo real); 6,2 s na primeira, que carrega o modelo |
 | RAM do container com o modelo carregado | 2,1 GiB |
 
-O Docker no Mac não enxerga a GPU, por isso CPU. Se a velocidade virar problema, o caminho
-é rodar o Whisper fora do Docker (mlx-whisper usa a GPU do M5), não trocar de modelo.
+Esses números são do Mac, onde o Docker não enxerga a GPU. No PC com NVIDIA, rode
+`npm run smoke` e substitua a tabela pelo que ele medir.
 
 O que está parado esperando você fica em [PENDENCIAS.md](PENDENCIAS.md).
 
