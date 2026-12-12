@@ -1,0 +1,30 @@
+services:
+  whisper:
+    # Speaches: faster-whisper atrás de uma API compatível com a da OpenAI.
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    restart: unless-stopped
+    environment:
+      API_KEY: ${WHISPER_API_KEY:?defina WHISPER_API_KEY no .env}
+      # Baixado na subida, se ainda não estiver no volume.
+      PRELOAD_MODELS: '["${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}"]'
+      # Docker no Mac não enxerga a GPU: CPU com pesos em int8.
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+      # O modelo fica na RAM; sem isso a primeira requisição depois de 5 min ociosos paga a carga.
+      STT_MODEL_TTL: -1
+      # A interface web do Speaches não passa pela API key.
+      ENABLE_UI: "false"
+      LOG_LEVEL: info
+    # Só no loopback do desktop.
+    ports: ["127.0.0.1:${WHISPER_PORT:-8000}:8000"]
+    volumes:
+      - modelos:/home/ubuntu/.cache/huggingface/hub
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      start_period: 10m
+
+volumes:
+  modelos:

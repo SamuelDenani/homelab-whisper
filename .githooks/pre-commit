@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Fast, context-free checks before every commit. This hook is a shortcut for
+# the feedback the CI quality gate would give minutes later — the gate remains
+# the authority (and catches --no-verify commits anyway). Host-agnostic: it
+# only runs checks that need no host toolchain (typecheck/lint are CI's job,
+# via the vendored engine in .loopwright/).
+# Wired by setup.sh via: git config core.hooksPath .githooks
+set -euo pipefail
+
+fail() { echo "pre-commit: $1" >&2; exit 1; }
+
+# --- gated shortcuts in staged additions -------------------------------------
+# Each of these blocks the PR in CI; rejecting them here saves the round-trip.
+# Fixtures are excluded to mirror `sources.ignore` in .loopwright/config.json:
+# they exist to give the gate's detectors something to detect, so a fixture
+# carrying a .skip or an @ts-ignore is the point, not a defect. Without this,
+# merging main into a branch trips the hook on files nobody edited. Both
+# exclude forms are needed: a git pathspec's leading `**/` requires at least
+# one directory component, so it alone would miss a root-level `fixtures/`.
+#
+# .loopwright/ is excluded wholesale. In a host repo it is vendored code
+# nobody hand-edits, so policing it only ever fires on a re-vendor. In this
+# repo it is the engine, whose detector definitions necessarily spell out
+# every pattern they look for — grepping for those literals in the file that
+# declares them is a false positive by construction. Either way the gate
+# still scans it in CI, and the gate is the authority; this hook only exists
+# to deliver the same answer sooner.
+added=$(git diff --cached -U0 -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' ':(exclude)fixtures/**' ':(exclude)**/fixtures/**' ':(exclude).loopwright/**' | grep '^+[^+]' || true)
+if [ -n "$added" ]; then
+  declare -a patterns=(
+    '\.only *\('            'a focused test (.only)'
+    '\.skip *\('            'a skipped test (.skip)'
+    '@ts-ignore'            '@ts-ignore'
+    '@ts-expect-error'      '@ts-expect-error'
+    '\bas any\b'            'an "as any" cast'
+    'eslint-disable'        'an inline eslint-disable'
+    'v8 ignore'             'a coverage-ignore hint'
+    'istanbul ignore'       'a coverage-ignore hint'
+  )
+  for ((i = 0; i < ${#patterns[@]}; i += 2)); do
+    if match=$(grep -En "${patterns[i]}" <<<"$added" | head -1); then
+      fail "staged change adds ${patterns[i+1]} — the quality gate blocks this in CI. Fix the cause instead.
+  ${match}"
+    fi
+  done
+fi
+
+# --- baseline guard ----------------------------------------------------------
+if git diff --cached --name-only | grep -qx '.loopwright/baseline.json'; then
+  [ -n "${ALLOW_BASELINE:-}" ] || fail "commit touches .loopwright/baseline.json. The baseline is a ratchet, not a knob.
+  If the metrics genuinely improved (or this is the initial baseline), commit with:
+  ALLOW_BASELINE=1 git commit ..."
+fi
