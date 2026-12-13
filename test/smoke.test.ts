@@ -1,5 +1,6 @@
+import { statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { transcribe, wordErrorRate } from '../src/smoke.ts';
+import { FORMATS, transcribe, wordErrorRate } from '../src/smoke.ts';
 
 describe('wordErrorRate', () => {
   it('ignores case and punctuation', () => {
@@ -36,20 +37,44 @@ describe('transcribe', () => {
       return Response.json({ text: 'olá' });
     };
 
-    expect(await transcribe(target, audio, fakeFetch as typeof fetch)).toBe('olá');
+    expect(await transcribe(target, audio, undefined, fakeFetch as typeof fetch)).toBe('olá');
 
     const [[url, init]] = calls;
     const form = init.body as FormData;
+    const file = form.get('file') as File;
     expect(url).toBe('http://whisper/v1/audio/transcriptions');
     expect(init.headers).toEqual({ Authorization: 'Bearer segredo' });
     expect(form.get('model')).toBe('modelo');
     expect(form.get('language')).toBe('pt');
-    expect(new Uint8Array(await (form.get('file') as File).arrayBuffer())).toEqual(audio);
+    expect(form.get('response_format')).toBe('json');
+    expect([file.name, file.type]).toEqual(['fala.wav', 'audio/wav']);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(audio);
+  });
+
+  it('names the file and its type the way Aro does for each container', async () => {
+    const sent: string[] = [];
+    const fakeFetch = async (_url: string, init: RequestInit) => {
+      const file = (init.body as FormData).get('file') as File;
+      sent.push(`${file.name} ${file.type}`);
+      return Response.json({ text: '' });
+    };
+
+    for (const format of FORMATS) await transcribe(target, audio, format, fakeFetch as typeof fetch);
+
+    expect(sent).toEqual(['fala.wav audio/wav', 'fala.webm audio/webm', 'fala.ogg audio/ogg', 'fala.m4a audio/mp4']);
   });
 
   it('fails with the status and the body when the server refuses', async () => {
     const fakeFetch = async () => new Response('chave errada', { status: 401 });
 
-    await expect(transcribe(target, audio, fakeFetch as typeof fetch)).rejects.toThrow('401: chave errada');
+    await expect(transcribe(target, audio, undefined, fakeFetch as typeof fetch)).rejects.toThrow('401: chave errada');
+  });
+});
+
+describe('FORMATS', () => {
+  it('has the sample recorded in every container the smoke sends', () => {
+    for (const { extension } of FORMATS) {
+      expect(statSync(`test/amostra.${extension}`).size, extension).toBeGreaterThan(1000);
+    }
   });
 });
