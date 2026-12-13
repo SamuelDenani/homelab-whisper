@@ -3,9 +3,9 @@
 Tudo aqui está parado esperando uma ação sua. Cada item diz o que fazer e por quê.
 Quando resolver um, apague o item (ou avise, que eu apago e sigo o que ele destrava).
 
-O servidor está no ar no Mac, em CPU, em `http://127.0.0.1:8000`, com o `.env` completo
-(a única variável obrigatória, `WHISPER_API_KEY`, foi gerada localmente com
-`openssl rand -hex 32`). O destino final é o PC com GPU NVIDIA (item 1).
+O servidor está no ar no Mac, em CPU, em `http://127.0.0.1:8000`, e a central do Aro já
+transcreve por ele. A chave da API ainda está no `.env`, onde foi gerada; o item 4 a leva para o
+Bitwarden. O destino final é o PC com GPU NVIDIA (item 1).
 
 ## 1. Subir no PC com GPU NVIDIA
 
@@ -25,14 +25,14 @@ operacional não foram informados.
    ```bash
    git clone git@github.com:SamuelDenani/homelab-whisper.git && cd homelab-whisper && cp .env.example .env
    ```
-3. No `.env`, preencha `WHISPER_API_KEY` (copie a do `.env` do Mac ou gere outra com
-   `openssl rand -hex 32`) e descomente `COMPOSE_FILE`.
+3. No `.env`, descomente `COMPOSE_FILE`. A chave não vai no `.env`: instale a `bws` no PC e
+   use o mesmo token da conta de máquina `whisper` (item 4).
 4. Suba e meça (o smoke precisa do Node 24):
    ```bash
-   docker compose up -d
+   ./start.sh
    ```
    ```bash
-   npm run smoke
+   ./start.sh smoke
    ```
 5. Me passe a saída do smoke e do `nvidia-smi`. Com 6 GB de VRAM ou mais vale trocar para
    o modelo maior, pondo `WHISPER_MODEL=Systran/faster-whisper-large-v3` no `.env`.
@@ -82,4 +82,27 @@ não pediu e porque é áudio seu trafegando.
 - Pela rede local: trocar `127.0.0.1` por `0.0.0.0` em `ports` no `compose.yml`. A API key
   passa a ser a única barreira, em HTTP sem criptografia.
 
-Me diga qual, que eu faço.
+Me diga qual, que eu faço. Isso passa a ser necessário quando o item 1 estiver de pé: a central
+do Aro roda no Mac e vai precisar alcançar o PC (lá basta trocar `WHISPER_URL`). Minha
+recomendação, registrada na RFC #2, é a tailnet.
+
+## 4. Levar a chave da API para o Bitwarden
+
+**Por quê:** a `WHISPER_API_KEY` está no `.env` deste Mac, e segredo não fica em `.env`. O
+`./start.sh` já lê a chave do Bitwarden Secrets Manager; falta ela estar lá. Criar projeto, segredo
+e conta de máquina é na sua conta, então fica com você.
+
+1. Siga [docs/bitwarden.md](docs/bitwarden.md): projeto `homelab-whisper`, segredo
+   `WHISPER_API_KEY` com o valor de hoje do `.env`, conta de máquina `whisper` só com leitura.
+2. No Mac, na pasta do repositório:
+   ```bash
+   git switch main && git pull && ./start.sh
+   ```
+   ```bash
+   ./start.sh smoke
+   ```
+   O smoke agora confere os quatro formatos que a central do Aro manda (wav, webm, ogg e m4a).
+3. Não apague a linha do `.env` ainda: a central do Aro sobe lendo esse arquivo até a [issue #16](https://github.com/SamuelDenani/echo-dot-firmware/issues/16) do
+   `echo-dot-firmware` que a leva para o Bitwarden entrar.
+
+**Destrava:** nenhum segredo em `.env` no Whisper, e a central do Aro pode seguir o mesmo caminho.
